@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 app = FastAPI(
     title="Drone Ops Intelligence Platform",
     description="YOLOv8 aerial defect detection + LangGraph autonomous reporting",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -38,6 +38,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+from api.routes.flights import router as flights_router
+from api.routes.detections import router as detections_router
+from api.routes.reports import router as reports_router
+
+app.include_router(flights_router)
+app.include_router(detections_router)
+app.include_router(reports_router)
 
 
 @app.get("/health")
@@ -53,5 +61,5 @@ async def health(request: Request):
         "status": "ok" if db_ok else "degraded",
         "db": "connected" if db_ok else "disconnected",
         "model_loaded": False,
-        "version": "0.1.0",
+        "version": "0.2.0",
     }
