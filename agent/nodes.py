@@ -109,3 +109,61 @@ async def prioritize_sites_node(state: AgentState) -> AgentState:
         p["priority_rank"] = i + 1
 
     return {**state, "site_priorities": priorities}
+
+
+async def generate_report_node(state: AgentState, llm) -> AgentState:
+    anomalies = state.get("anomalies", [])
+    priorities = state.get("site_priorities", [])
+    run_id = state.get("agent_run_id", str(uuid.uuid4()))
+
+    high = [a for a in anomalies if a["severity_label"] == "high"]
+    med = [a for a in anomalies if a["severity_label"] == "medium"]
+    low = [a for a in anomalies if a["severity_label"] == "low"]
+
+    top_sites = priorities[:5]
+    site_list_text = "\n".join(
+        f"  {p['priority_rank']}. {p['site_zone']} -- {p['anomaly_count']} anomalies, "
+        f"max severity {p['max_severity']:.2f}, types: {', '.join(p['anomaly_types'])}"
+        for p in top_sites
+    )
+
+    prompt = f"""You are a drone infrastructure inspection AI analyst.
+
+Generate a structured operational report based on this inspection data:
+
+ANOMALY SUMMARY:
+- High severity: {len(high)}
+- Medium severity: {len(med)}
+- Low severity: {len(low)}
+
+TOP PRIORITY SITES:
+{site_list_text}
+
+Write a professional operational report with:
+1. Executive Summary (2-3 sentences)
+2. Critical Findings (bullet points for high-severity anomalies)
+3. Site Priority List (ranked)
+4. Recommended Actions (specific, prioritized)
+5. Next Inspection Schedule recommendation
+
+Keep the report concise and actionable for field engineers."""
+
+    response = await llm.ainvoke(prompt)
+    report_text = response.content if hasattr(response, "content") else str(response)
+
+    recommended_actions = []
+    lines = report_text.split("\n")
+    in_actions = False
+    for line in lines:
+        stripped = line.strip()
+        if "recommended actions" in stripped.lower():
+            in_actions = True
+            continue
+        if in_actions and stripped.startswith(("-", "•", "*")) or (in_actions and stripped and stripped[0].isdigit()):
+            recommended_actions.append(stripped.lstrip("-•*0123456789. "))
+        elif in_actions and stripped == "":
+            continue
+        elif in_actions and stripped and not stripped[0].isdigit() and not stripped.startswith(("-", "•", "*")):
+            in_actions = False
+
+    return {**state, "report_text": report_text, "recommended_actions": recommended_actions[:10]}
