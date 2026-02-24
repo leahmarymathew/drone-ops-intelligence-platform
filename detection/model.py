@@ -17,7 +17,9 @@ DEFECT_CLASSES = {
     4: "foreign_object",
 }
 
-_executor = ThreadPoolExecutor(max_workers=4)
+import os
+_MAX_WORKERS = int(os.getenv("INFERENCE_WORKERS", "4"))
+_executor = ThreadPoolExecutor(max_workers=_MAX_WORKERS)
 
 
 class DroneDefectDetector:
@@ -91,6 +93,7 @@ class DroneDefectDetector:
         self,
         image_paths: List[str],
         batch_size: int = 8,
+        max_concurrent_batches: int = 2,
     ) -> List[DetectionResult]:
         self._ensure_loaded()
         loop = asyncio.get_event_loop()
